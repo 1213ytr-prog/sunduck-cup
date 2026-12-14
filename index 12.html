@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 보안: 이 사이트가 불러올 수 있는 곳을 Google(Firebase)·자기 자신으로만 제한 (다른 스크립트 끼워넣기 차단) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://www.recaptcha.net https://apis.google.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://www.google.com https://www.recaptcha.net; frame-src https://www.google.com https://www.recaptcha.net https://*.firebaseapp.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>반 대항 축구대회 승부예측</title>
+<meta name="claude:search" content="학교 반 대항 축구 대회 사이트. 접속 코드로 로그인해 학년별 토너먼트 대진표, 반별 라인업과 포메이션을 보고 경기마다 정해진 기간 안에 승부를 예측해 점수 랭킹을 겨룬다. 모바일 축구 게임의 승부예측 이벤트와 비슷한 구성이다.">
+<style>
+/* =====================================================================
+   디자인은 여기 CSS만 바꾸면 돼요. id·class·data- 속성 이름은 그대로 두세요.
+   ===================================================================== */
+:root{--bg:#f4f5f7;--card:#fff;--ink:#16181d;--mut:#6b7280;--line:#d7dbe2;--acc:#1f6feb;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700;--grass:#2f8f3a;--home:#1f6feb;--away:#cf222e;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;min-height:40px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:0 14px}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.sm{min-height:34px;font-size:14px}
+button.link{border:0;background:none;color:var(--mut);text-decoration:underline}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+textarea{width:100%}
+.hidden{display:none!important}
+.mut{color:var(--mut);font-size:14px}
+.msg{margin:6px 0 0;font-size:14px}.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.gsel{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.banner{background:#fff4ce;color:#5c4400;padding:8px 16px;font-size:14px;text-align:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="banner" class="banner hidden"></div>
+
+<!-- ===================== 입장(로그인) 화면 ===================== -->
+<style>
+#gate{max-width:420px;margin:12vh auto 0;padding:24px 16px;text-align:center}
+#gate h1{font-size:28px;margin:0 0 6px}
+#gate form{display:grid;gap:8px;margin-top:16px}
+#gate input{width:100%}
+.gbtn{width:100%;min-height:52px;margin-top:16px;font-weight:700}
+</style>
+<section id="gate">
+  <h1>⚽ 반 대항 축구대회</h1>
+  <p id="gateMsg" class="mut">서버에 연결하는 중…</p>
+  <div id="gLogin" class="hidden"><button id="gBtn" class="on gbtn">Google 계정으로 로그인</button></div>
+  <form id="claimForm" class="hidden" autocomplete="off">
+    <input id="sid" inputmode="numeric" maxlength="5" placeholder="학번 5자리" aria-label="학번">
+    <input id="sname" maxlength="10" placeholder="이름" aria-label="이름">
+    <button class="on">등록하기</button>
+    <p class="mut">한 번 등록하면 바꿀 수 없어요. 꼭 본인 학번으로 등록해 주세요.</p>
+    <button type="button" class="link" data-act="logout">다른 구글 계정으로 로그인</button>
+  </form>
+  <p class="msg err" id="loginErr"></p>
+  <p class="mut" id="demoNote"></p>
+  <div id="demoAdmin" class="hidden">
+    <button id="toAdmin" class="link">관리자 로그인 (체험 모드)</button>
+    <form id="adminForm" class="hidden" autocomplete="off">
+      <input id="adminPw" type="password" placeholder="관리자 비밀번호" aria-label="관리자 비밀번호">
+      <button>관리자 입장</button>
+    </form>
+    <p class="msg err" id="adminErr"></p>
+  </div>
+</section>
+
+<!-- ===================== 본 화면 ===================== -->
+<div id="app" class="hidden">
+<style>
+.top{background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;position:sticky;top:0;z-index:5}
+.top .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.top h1{margin:0;font-size:20px}
+.tabs{display:flex;gap:6px;overflow-x:auto}
+.tabs button{flex:none}
+main{max-width:1100px;margin:0 auto;padding:16px}
+</style>
+<header class="top">
+  <div class="row"><h1>⚽ 반 대항 축구대회</h1><div id="who" class="ctrl"></div></div>
+  <nav class="tabs">
+    <button data-tab="bracket">토너먼트</button>
+    <button data-tab="predict">승부예측</button>
+    <button data-tab="team">팀 라인업</button>
+    <button data-tab="rank">랭킹</button>
+    <button data-tab="admin" id="tabAdmin" class="hidden">관리자</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- 토너먼트 -->
+<style>
+.bwrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.rnames{position:relative;height:24px;font-size:13px;font-weight:700;color:var(--mut)}
+.rnames span{position:absolute;text-align:center}
+.bk{position:relative}
+.bk svg{position:absolute;inset:0;pointer-events:none}
+.bk path{fill:none;stroke:var(--line);stroke-width:2}
+.bx{position:absolute;width:150px;height:66px;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden;font-size:14px}
+.bx[data-go]{cursor:pointer}
+.bx.bye{border-style:dashed;height:48px}
+.br{display:flex;justify-content:space-between;padding:2px 8px;height:22px}
+.br.w{font-weight:700;color:var(--acc)}.br.l{color:var(--mut)}
+.bm{font-size:12px;color:var(--mut);padding:0 8px;border-top:1px solid var(--line)}
+.champ{position:absolute;width:150px;height:56px;border:2px solid var(--warn);border-radius:8px;background:#fffbea;display:grid;place-items:center;font-weight:700}
+</style>
+<section id="v-bracket">
+  <div class="gsel" id="gsel"></div>
+  <div class="bwrap"><div id="bracket"></div></div>
+  <p class="mut">대진과 일정은 임시로 정한 거예요. 경기 칸을 누르면 그 경기 승부예측으로 이동해요.</p>
+</section>
+
+<!-- 승부예측 (가로로 한 칸씩 열리는 진행형) -->
+<style>
+.me{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.me .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pts{font-size:26px;font-weight:800}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.filters button{min-height:36px;font-size:14px}
+.tnav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0 8px;overscroll-behavior-x:contain}
+.col{flex:0 0 min(300px,82vw);scroll-snap-align:center;display:grid;grid-template-rows:1fr auto;padding:0 6px;min-width:0}
+/* 카드 */
+.pc{position:relative;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:330px;overflow:hidden}
+.pc.st-open{border-color:var(--acc)}
+.pc.flash{outline:3px solid var(--acc)}
+.pc header{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);gap:6px}
+.pvs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.pt{min-height:84px;display:grid;place-items:center;align-content:center;gap:2px;padding:6px}
+.pt small{font-size:12px;color:inherit;opacity:.75}
+.pt b{font-size:22px}
+.pt:disabled{opacity:1;cursor:default}
+.pt.sel{background:var(--acc);color:#fff;border-color:var(--acc)}
+.pt.win{box-shadow:inset 0 0 0 3px var(--ok)}
+.vs{font-weight:800;font-size:18px;text-align:center}
+.vs small{display:block;font-size:11px;color:var(--mut);font-weight:400}
+.cd{font-variant-numeric:tabular-nums;font-size:13px;text-align:center;color:var(--mut)}
+.scon{font-size:14px;display:flex;gap:6px;align-items:center;justify-content:center}
+.sc{display:flex;gap:8px;align-items:center;justify-content:center}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px}
+.step button{border:0;min-height:40px;width:40px;padding:0;font-size:20px}
+.step b{min-width:28px;text-align:center}
+.go{min-height:48px;font-weight:700;background:var(--acc);color:#fff;border-color:var(--acc);margin-top:auto}
+.go.armed{background:var(--warn);border-color:var(--warn)}
+.mine{font-size:14px;text-align:center}
+.ratio{font-size:13px;text-align:center}
+.rbar{height:10px;background:var(--away);border-radius:5px;overflow:hidden}
+.rbar i{display:block;height:100%;background:var(--home)}
+.rtxt{display:flex;justify-content:space-between}
+.pfoot{display:flex;justify-content:center;margin-top:auto}
+/* 덮개: 잠김 / 결과 */
+.ov{position:absolute;inset:0;display:grid;place-content:center;gap:6px;text-align:center;padding:16px;color:#fff;background:rgba(0,0,0,.62);z-index:2}
+.ov b{font-size:22px}
+.ov.lock{background:rgba(20,24,32,.82)}
+.ov.lock b{font-size:17px}
+.ov.ok b{color:#7ee787}
+.ov.no b{color:#ffa198}
+.ov.end{background:rgba(0,0,0,.45)}
+/* 아래 게이지 */
+.gauge{position:relative;height:36px;display:grid;place-items:center}
+.gauge::before,.gauge::after{content:"";position:absolute;top:50%;height:6px;margin-top:-3px;background:var(--line)}
+.gauge::before{left:0;right:50%}
+.gauge::after{left:50%;right:0}
+.col:first-child .gauge::before{left:50%}
+.col:last-child .gauge::after{right:50%}
+.col.fl .gauge::before,.col.fr .gauge::after{background:#f0a020}
+.node{position:relative;z-index:1;width:24px;height:24px;border-radius:50%;background:#fff;border:2px solid var(--line);display:grid;place-items:center;font-size:13px}
+.node.voted{border-color:#f0a020;color:#f0a020}
+.node.hit{border-color:var(--ok);color:var(--ok)}
+.node.miss{border-color:var(--bad);color:var(--bad)}
+.node.cur{width:32px;height:32px;font-size:20px;border-color:#f0a020}
+.lp{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
+.lph{justify-content:space-between;margin-bottom:8px}
+</style>
+<section id="v-predict" class="hidden">
+  <div class="me" id="me"></div>
+  <div class="filters" id="filters"></div>
+  <div id="plist"></div>
+</section>
+
+<!-- 팀 라인업 (경기장 그림은 승부예측 카드에서도 같이 씀) -->
+<style>
+.pitch{position:relative;background:var(--grass);border-radius:10px;margin:0 auto;max-width:460px;border:3px solid #fff;overflow:hidden}
+.pitch.full{aspect-ratio:2/3}
+.pitch.half{aspect-ratio:4/3}
+.pitch i{position:absolute;border:2px solid rgba(255,255,255,.7)}
+.pitch .ln-mid{left:0;right:0;top:50%;border-width:2px 0 0}
+.pitch.half .ln-mid{top:0}
+.pitch .ln-circle{width:24%;aspect-ratio:1;border-radius:50%;left:38%;top:50%;transform:translateY(-50%)}
+.pitch.half .ln-circle{top:0}
+.pitch .ln-box{left:25%;width:50%;height:14%}
+.pitch.half .ln-box{height:20%}
+.pitch .ln-box.b{bottom:-2px}
+.pitch .ln-box.t{top:-2px}
+.pl{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;width:70px;text-align:center}
+.pl b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#fff;border:2px solid #fff}
+.pl.h b{background:var(--home)}.pl.a b{background:var(--away)}
+.pl span{font-size:12px;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70px}
+.linfo{display:grid;gap:2px;margin-top:6px;font-size:13px}
+.li.h{color:var(--home)}.li.a{color:var(--away)}
+#tview{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+#tview h2{margin:0 0 10px;font-size:20px}
+.games{padding-left:18px}
+</style>
+<section id="v-team" class="hidden">
+  <div id="tsel"></div>
+  <div id="tview"></div>
+</section>
+
+<!-- 랭킹 -->
+<style>
+.rhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.rank{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:12px}
+.rank li{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:10px;padding:10px 14px;border-top:1px solid var(--line);align-items:center}
+.rank li:first-child{border-top:0}
+.rank li.me{background:#eaf2ff}
+.rank .no{font-weight:800;text-align:center}
+</style>
+<section id="v-rank" class="hidden">
+  <div class="rhead"><div id="rme"></div><button data-act="refreshRank" class="sm">새로고침</button></div>
+  <div id="rlist"></div>
+  <p class="mut">이긴 반 적중 +10점, 스코어까지 맞히면 +20점 추가. 점수는 경기 결과가 나오면 반영돼요.</p>
+</section>
+
+<!-- 관리자 -->
+<style>
+.adm{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.adm.warn{border-color:var(--warn);background:#fffbea}
+.adm h2{font-size:17px;margin:0 0 10px}
+.arow{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:6px}
+.arow input[type=number]{width:60px;text-align:center}
+.slots{display:grid;gap:6px;margin:10px 0}
+.slots .pos{width:44px;font-weight:700;font-size:14px}
+.slots input.no{width:64px}
+input.wide{flex:1}
+.codes{border-collapse:collapse;width:100%;margin-top:10px;font-size:14px}
+.codes td,.codes th{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.codes .code{font-family:ui-monospace,monospace;letter-spacing:1px}
+.logs{padding-left:18px;font-size:14px}
+</style>
+<section id="v-admin" class="hidden">
+  <div class="gsel" id="asel"></div>
+  <div id="abody"></div>
+</section>
+
+</main>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
